@@ -272,6 +272,50 @@
   font-weight: 600;
   color: var(--askb-ink);
 }
+.askb__text ol {
+  margin: 0;
+  padding-left: 1.4rem;
+  list-style: decimal;
+}
+.askb__text ol li::marker {
+  color: color-mix(in oklch, var(--askb-ink) 55%, transparent);
+  font-weight: 500;
+}
+.askb__text .askb__h {
+  font-weight: 600;
+  color: var(--askb-ink);
+}
+.askb__table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid color-mix(in oklch, var(--askb-ink) 12%, transparent);
+  border-radius: 0.6rem;
+}
+.askb__table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.askb__table th,
+.askb__table td {
+  padding: 0.45rem 0.8rem;
+  text-align: left;
+  white-space: nowrap;
+}
+.askb__table th {
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: color-mix(in oklch, var(--askb-ink) 65%, transparent);
+  background: color-mix(in oklch, var(--askb-ink) 4%, transparent);
+  border-bottom: 1px solid color-mix(in oklch, var(--askb-ink) 12%, transparent);
+}
+.askb__table [data-num] {
+  text-align: right;
+}
+.askb__table tbody tr + tr td {
+  border-top: 1px solid color-mix(in oklch, var(--askb-ink) 7%, transparent);
+}
 
 .askb__meta {
   font-size: 0.75rem;
