@@ -556,9 +556,66 @@ export function AskBar({
   );
 }
 
-/** Paragraphs, "- " lists and **bold**, as React elements — model text never reaches the DOM as HTML. */
+type AskBlock =
+  | { kind: "p"; lines: string[] }
+  | { kind: "ul" | "ol"; lines: string[] }
+  | { kind: "h"; text: string }
+  | { kind: "table"; head: string[]; rows: string[][] };
+
+const BULLET = /^\s*[-•*]\s+/;
+const NUMBERED = /^\s*\d+[.)]\s+/;
+const HEADING = /^\s*#{1,6}\s+/;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+function tableCells(line: string): string[] {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+}
+
+/** A cell that is just a number or an amount ("33 007 500 UZS", "3 375 кг"). */
+function isNumericCell(cell: string): boolean {
+  return /^[-+−]?[\d\s.,]+(\s*[%$]|\s+[^\d\s]{1,6})?$/u.test(cell.replace(/\*\*/g, ""));
+}
+
+/** Splits a reply into blocks. A half-revealed table (rule row not yet
+ * typed) stays plain text until it is complete, so it never flickers. */
+function askBlocks(text: string): AskBlock[] {
+  const blocks: AskBlock[] = [];
+  const lines = text.trim().split("\n");
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+    if (TABLE_ROW.test(line) && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])) {
+      const head = tableCells(line);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && TABLE_ROW.test(lines[i])) rows.push(tableCells(lines[i++]));
+      blocks.push({ kind: "table", head, rows });
+      continue;
+    }
+    if (HEADING.test(line)) {
+      blocks.push({ kind: "h", text: line.replace(HEADING, "") });
+      i += 1;
+      continue;
+    }
+    const kind = BULLET.test(line) ? "ul" : NUMBERED.test(line) ? "ol" : "p";
+    const last = blocks[blocks.length - 1];
+    // Lines of the same kind stay together; a blank line always starts a new paragraph.
+    const continues = last && last.kind === kind && i > 0 && lines[i - 1].trim() !== "";
+    const content = kind === "ul" ? line.replace(BULLET, "") : kind === "ol" ? line.replace(NUMBERED, "") : line;
+    if (continues && "lines" in last) last.lines.push(content);
+    else blocks.push({ kind, lines: [content] });
+    i += 1;
+  }
+  return blocks;
+}
+
+/** Paragraphs, lists, headings, tables and **bold**, as React elements — model text never reaches the DOM as HTML. */
 function AskText({ text }: { text: string }) {
-  const bullet = /^\s*[-•]\s+/;
   const inline = (s: string) =>
     s.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
       part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
@@ -567,28 +624,65 @@ function AskText({ text }: { text: string }) {
         <span key={i}>{part}</span>
       ),
     );
-  const runs: { list: boolean; lines: string[] }[] = [];
-  for (const block of text.trim().split(/\n{2,}/)) {
-    let prev: { list: boolean; lines: string[] } | null = null;
-    for (const line of block.split("\n")) {
-      const list = bullet.test(line);
-      if (prev && prev.list === list) prev.lines.push(line);
-      else runs.push((prev = { list, lines: [line] }));
-    }
-  }
   return (
     <div className="askb__text">
-      {runs.map((r, i) =>
-        r.list ? (
-          <ul key={i}>
-            {r.lines.map((l, j) => (
-              <li key={j}>{inline(l.replace(bullet, ""))}</li>
-            ))}
-          </ul>
-        ) : (
-          <p key={i}>{inline(r.lines.join("\n"))}</p>
-        ),
-      )}
+      {askBlocks(text).map((block, i) => {
+        switch (block.kind) {
+          case "table": {
+            // A column of amounts lines up on the right, header included.
+            const numeric = block.head.map(
+              (_, j) =>
+                block.rows.some((row) => (row[j] ?? "").trim()) &&
+                block.rows.every((row) => !(row[j] ?? "").trim() || isNumericCell(row[j])),
+            );
+            return (
+              <div key={i} className="askb__table">
+                <table>
+                  <thead>
+                    <tr>
+                      {block.head.map((cell, j) => (
+                        <th key={j} data-num={numeric[j] || undefined}>
+                          {inline(cell)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.map((row, r) => (
+                      <tr key={r}>
+                        {block.head.map((_, j) => (
+                          <td key={j} data-num={numeric[j] || undefined}>
+                            {inline(row[j] ?? "")}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          }
+          case "h":
+            return (
+              <p key={i} className="askb__h">
+                {inline(block.text)}
+              </p>
+            );
+          case "ul":
+          case "ol": {
+            const List = block.kind;
+            return (
+              <List key={i}>
+                {block.lines.map((l, j) => (
+                  <li key={j}>{inline(l)}</li>
+                ))}
+              </List>
+            );
+          }
+          default:
+            return <p key={i}>{inline(block.lines.join("\n"))}</p>;
+        }
+      })}
     </div>
   );
 }
