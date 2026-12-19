@@ -29,6 +29,7 @@ const ERROR_MESSAGES_RU: Record<string, string> = {
   INTERNAL_ERROR: "Произошла ошибка на сервере. Попробуйте ещё раз.",
   NETWORK_ERROR: "Нет соединения с сервером. Проверьте интернет.",
   INVALID_CURRENT_PASSWORD: "Неверный текущий пароль.",
+  UYSOT_NO_FILES: "Выберите файлы выгрузки Uysot.",
 };
 
 const GENERIC_MESSAGE = "Что-то пошло не так. Попробуйте ещё раз.";

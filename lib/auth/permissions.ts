@@ -95,8 +95,14 @@ export function canUseAssistant(role: Role | undefined): boolean {
   return ASSISTANT_ENABLED && (role === "OWNER" || role === "DEVELOPER" || role === "ACCOUNTANT");
 }
 
+/** Mirrors plaza-api's @Roles on /uysot: company-wide flat sales, owner level. */
+export function canUseUysot(role: Role | undefined): boolean {
+  return role === "OWNER" || role === "DEVELOPER" || role === "ACCOUNTANT";
+}
+
 export function isPathAllowed(role: Role | undefined, pathname: string): boolean {
   if (pathname === "/assistant" || pathname.startsWith("/assistant/")) return canUseAssistant(role);
+  if (pathname === "/uysot" || pathname.startsWith("/uysot/")) return canUseUysot(role);
   const paths = role ? ROLE_PATHS[role] : undefined;
   if (!paths) return true;
   return paths.some((p) => pathname === p || pathname.startsWith(`${p}/`));

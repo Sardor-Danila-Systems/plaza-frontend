@@ -21,6 +21,7 @@ import {
   FileSpreadsheet,
   UserCircle,
   MessageSquareText,
+  Building2,
 } from "lucide-react";
 
 export type NavGroup = "OVERVIEW" | "FINANCE" | "WAREHOUSE" | "OPERATIONS" | "REPORTING" | "OBJECTS" | "ACCOUNT";
@@ -58,6 +59,7 @@ export const SECTIONS: NavItem[] = [
   { href: "/assistant", label: "Ассистент", icon: MessageSquareText, group: "OVERVIEW" },
   { href: "/audit", label: "Аудит", icon: ScrollText, group: "OPERATIONS" },
   { href: "/reports", label: "Отчёты", icon: FileSpreadsheet, group: "REPORTING" },
+  { href: "/uysot", label: "Продажи Uysot", icon: Building2, group: "REPORTING" },
   { href: "/settings/construction", label: "Объекты", icon: Settings, group: "OBJECTS" },
   { href: "/profile", label: "Профиль", icon: UserCircle, group: "ACCOUNT" },
 ];
