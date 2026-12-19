@@ -29,6 +29,8 @@ export interface ApiRequestOptions {
   skipAuthRetry?: boolean;
   /** e.g. CSRF for /auth/logout — see auth.ts. */
   csrf?: boolean;
+  /** "blob" for a binary reply (e.g. the assistant's spoken answer). */
+  responseType?: "json" | "blob";
 }
 
 function buildUrl(path: string, query?: Record<string, QueryValue>): string {
@@ -86,10 +88,12 @@ export async function refreshAccessToken(): Promise<string> {
 }
 
 export async function apiFetch<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const { method = "GET", body, query, idempotencyKey, signal, skipAuthRetry, csrf } = options;
+  const { method = "GET", body, query, idempotencyKey, signal, skipAuthRetry, csrf, responseType = "json" } = options;
+  // A FormData body (a file upload) sets its own multipart Content-Type.
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
 
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   if (csrf) {
     const csrfToken = await readCsrfToken();
@@ -103,7 +107,7 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
     method,
     headers,
     credentials: "include",
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: isForm ? (body as FormData) : body !== undefined ? JSON.stringify(body) : undefined,
     signal,
   });
 
@@ -126,6 +130,7 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
   }
 
   if (response.status === 204) return undefined as T;
+  if (responseType === "blob") return (await response.blob()) as T;
 
   return (await response.json()) as T;
 }

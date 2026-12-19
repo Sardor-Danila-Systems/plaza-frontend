@@ -50,6 +50,16 @@ export type AskBarProps = {
   notice?: ReactNode;
   /** BCP 47 tag for voice input. */
   lang?: string;
+  /** A spoken conversation run by the page. When given, the microphone
+   * starts and stops it instead of dictating into the field. */
+  voice?: {
+    phase: "off" | "listening" | "transcribing" | "thinking" | "speaking";
+    /** Microphone loudness, 0–1, while listening. */
+    level: number;
+    /** A problem to show under the bar. */
+    note?: string;
+    onToggle: () => void;
+  };
   className?: string;
 };
 
@@ -153,6 +163,7 @@ export function AskBar({
   actions,
   notice,
   lang = "ru-RU",
+  voice,
   className = "",
 }: AskBarProps) {
   const id = useId();
@@ -271,6 +282,10 @@ export function AskBar({
   };
 
   const listen = () => {
+    if (voice) {
+      voice.onToggle();
+      return;
+    }
     if (listening) {
       speech.current?.stop();
       return;
@@ -315,6 +330,7 @@ export function AskBar({
 
   const started = messages.length > 0;
   const canSend = text.trim().length > 0;
+  const talking = !!voice && voice.phase !== "off";
 
   return (
     <section className={`askb ${className}`} data-started={started || undefined} aria-label="Ассистент">
@@ -502,7 +518,16 @@ export function AskBar({
             </div>
           )}
 
-          {busy ? (
+          {talking ? (
+            <button
+              type="button"
+              className="askb__action askb__action--stop"
+              aria-label="Закончить разговор"
+              onClick={voice.onToggle}
+            >
+              {Icon.stop}
+            </button>
+          ) : busy ? (
             <button type="button" className="askb__action askb__action--stop" aria-label="Остановить" onClick={onStop}>
               {Icon.stop}
             </button>
@@ -514,7 +539,7 @@ export function AskBar({
             <button
               type="button"
               className="askb__icon askb__mic"
-              aria-label={listening ? "Остановить запись" : "Сказать голосом"}
+              aria-label={voice ? "Поговорить голосом" : listening ? "Остановить запись" : "Сказать голосом"}
               aria-pressed={listening}
               onClick={listen}
             >
@@ -548,13 +573,28 @@ export function AskBar({
           </div>
         )}
 
+        {talking && (
+          <div className="askb__voice" data-phase={voice.phase} aria-live="polite">
+            <span className="askb__voice-dot" style={{ ["--lvl" as string]: voice.level.toFixed(2) }} />
+            {VOICE_LABELS[voice.phase]}
+          </div>
+        )}
+
         <p className="askb__note" aria-live="polite">
-          {note}
+          {voice?.note || note}
         </p>
       </div>
     </section>
   );
 }
+
+const VOICE_LABELS = {
+  off: "",
+  listening: "Слушаю… говорите, пауза — конец вопроса",
+  transcribing: "Распознаю…",
+  thinking: "Думаю…",
+  speaking: "Отвечаю голосом…",
+} as const;
 
 type AskBlock =
   | { kind: "p"; lines: string[] }
