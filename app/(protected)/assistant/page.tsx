@@ -12,8 +12,11 @@ import {
   TOOL_LABELS,
   confirmAssistantAction,
   sendAssistantChat,
+  speakReply,
+  transcribeQuestion,
   type AssistantTurn,
 } from "@/lib/api/assistant";
+import { useVoiceConversation } from "@/lib/assistant/voice";
 import { ApiError } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { useProject } from "@/lib/project/project-context";
@@ -43,12 +46,21 @@ const ALL = "all";
 /** The backend takes at most 60 turns; the oldest ones matter least. */
 const HISTORY_TURNS = 40;
 
+/** A voice request failure in the owner's words, kept as the thrown message
+ * so the conversation loop can show it. */
+function voiceError(error: unknown): never {
+  if (error instanceof DOMException && error.name === "AbortError") throw error;
+  throw new Error(errorText(error));
+}
+
 function errorText(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "ASSISTANT_DISABLED") return "Ассистент ещё не подключён: на сервере нет ключа Claude API.";
     if (error.code === "ASSISTANT_BUSY") return "Ассистент перегружен. Попробуйте через минуту.";
     if (error.code === "ASSISTANT_UPSTREAM_ERROR") return "Ассистент временно недоступен. Попробуйте ещё раз чуть позже.";
     if (error.code === "ASSISTANT_ACTION_INVALID") return "Предложение устарело. Попросите ассистента подготовить его заново.";
+    if (error.code === "ASSISTANT_VOICE_DISABLED") return "Голос ещё не подключён: на сервере нет ключа ElevenLabs.";
+    if (error.code === "NO_SPEECH") return "Не расслышал вопрос. Скажите ещё раз.";
     if (error.statusCode === 403) return "Нет прав на это действие.";
     return error.message;
   }
@@ -124,8 +136,9 @@ export default function AssistantPage() {
   );
   const scope = scopes.find((s) => s.id === scopeId) ?? scopes[0];
 
+  /** Resolves to the reply text, or null when the request failed or was stopped. */
   const ask = useCallback(
-    async (question: string, base: ChatItem[]) => {
+    async (question: string, base: ChatItem[], voice = false): Promise<string | null> => {
       const userItem: ChatItem = { id: crypto.randomUUID(), role: "user", text: question };
       const next = [...base, userItem];
       setItems(next);
@@ -137,6 +150,7 @@ export default function AssistantPage() {
           toHistory(next),
           scope.id === ALL ? null : projectId,
           controller.signal,
+          voice,
         );
         setItems((prev) => [
           ...prev,
@@ -149,6 +163,7 @@ export default function AssistantPage() {
             actions: reply.pendingActions.map((action) => ({ action, status: "pending" })),
           },
         ]);
+        return reply.reply;
       } catch (error) {
         setItems((prev) => {
           const marked = prev.map((i) => (i.id === userItem.id ? { ...i, failed: true } : i));
@@ -156,6 +171,7 @@ export default function AssistantPage() {
             ? marked
             : [...marked, { id: crypto.randomUUID(), role: "assistant", text: errorText(error), failed: true }];
         });
+        return null;
       } finally {
         setBusy(false);
         abortRef.current = null;
@@ -163,6 +179,17 @@ export default function AssistantPage() {
     },
     [projectId, scope.id, scope.name, setItems],
   );
+
+  // The latest items, for a spoken question asked mid-conversation.
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const [voiceNote, setVoiceNote] = useState("");
+  const voice = useVoiceConversation({
+    transcribe: async (audio, signal) => (await transcribeQuestion(audio, signal).catch(voiceError)).text,
+    ask: (question) => ask(question, itemsRef.current.filter((i) => !i.failed), true),
+    speak: (text, signal) => speakReply(text, signal).catch(voiceError),
+    onError: (message) => setVoiceNote(message),
+  });
 
   function retry() {
     const lastQuestion = [...items].reverse().find((i) => i.role === "user" && i.failed);
@@ -225,7 +252,24 @@ export default function AssistantPage() {
         messages={messages}
         busy={busy}
         onSend={(text) => void ask(text, items)}
-        onStop={() => abortRef.current?.abort()}
+        onStop={() => {
+          abortRef.current?.abort();
+          voice.stop();
+        }}
+        voice={{
+          phase: voice.phase,
+          level: voice.level,
+          note: voiceNote,
+          onToggle: () => {
+            setVoiceNote("");
+            if (voice.phase === "off") {
+              void voice.start();
+            } else {
+              abortRef.current?.abort();
+              voice.stop();
+            }
+          },
+        }}
         templates={TEMPLATES}
         notice={ASSISTANT_MOCK ? "Демо-режим: цифры в ответах выдуманы" : undefined}
         actions={
@@ -236,6 +280,7 @@ export default function AssistantPage() {
               className="h-8 gap-1.5 text-muted-foreground hover:text-foreground"
               onClick={() => {
                 abortRef.current?.abort();
+                voice.stop();
                 setItems([]);
               }}
             >

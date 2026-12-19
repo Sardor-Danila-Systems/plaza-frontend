@@ -740,3 +740,37 @@
     transition: none !important;
   }
 }
+
+/* Spoken conversation status, under the bar. */
+.askb__voice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+  color: color-mix(in oklch, var(--askb-ink) 70%, transparent);
+}
+.askb__voice-dot {
+  --lvl: 0;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: var(--askb-gold);
+  transform: scale(calc(1 + var(--lvl) * 0.9));
+  transition: transform 80ms linear;
+}
+.askb__voice:not([data-phase="listening"]) .askb__voice-dot {
+  animation: askb-voice-pulse 1.1s ease-in-out infinite;
+}
+@keyframes askb-voice-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .askb__voice-dot {
+    animation: none !important;
+    transition: none;
+  }
+}
